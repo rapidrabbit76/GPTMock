@@ -15,9 +15,10 @@ from gptmock.core.logging import log_json
 from gptmock.core.settings import Settings
 from gptmock.schemas.requests import OllamaChatRequest, OllamaGenerateRequest, OllamaShowRequest
 from gptmock.schemas.transform import convert_ollama_messages, normalize_ollama_tools
-from gptmock.services.chat import ChatCompletionError, process_chat_completion
+from gptmock.services.chat import ChatCompletionError, normalize_requested_model, process_chat_completion
 from gptmock.services.model_registry import (
     FAST_MODEL_ALIASES,
+    context_metadata,
     get_model_list,
     get_ollama_models,
     normalize_model_name,
@@ -31,6 +32,8 @@ router = APIRouter()
 
 
 def _build_openai_payload(ollama_payload: dict[str, Any], model: str) -> dict[str, Any]:
+    if "reasoning" in ollama_payload:
+        normalize_requested_model(ollama_payload)
     raw_messages = ollama_payload.get("messages")
     messages = convert_ollama_messages(
         raw_messages,
@@ -382,6 +385,7 @@ async def ollama_show(
             "gptmock.remote": True,
             "gptmock.upstream_model": upstream_model,
             "gptmock.request_overrides": overrides,
+            **{f"gptmock.{key}": value for key, value in context_metadata(upstream_model).items()},
         },
         "capabilities": ["completion", "tools", "thinking"],
     }
