@@ -39,6 +39,7 @@ from gptmock.services.reasoning import (
     apply_reasoning_to_message,
     build_reasoning_param,
     extract_reasoning_from_model_name,
+    validate_reasoning_modes,
 )
 from gptmock.services.upstream import UpstreamError, send_upstream_request
 from gptmock.services.upstream_errors import extract_upstream_error_message
@@ -295,16 +296,23 @@ def _extract_and_normalize(ctx: ChatCompletionContext) -> None:
         stream_options_obj if isinstance(stream_options_obj, dict) else {}
     )
     ctx.include_usage = bool(stream_options.get("include_usage", False))
-    ctx.model = normalize_requested_model(ctx.requested_model, ctx.settings.debug_model)
+    ctx.model = normalize_requested_model(payload, ctx.settings.debug_model)
 
 
-def normalize_requested_model(name: str | None, debug_model: str | None = None) -> str:
+def normalize_requested_model(payload: dict[str, Any], debug_model: str | None = None) -> str:
     try:
-        return normalize_model_name(name, debug_model)
+        model = normalize_model_name(payload.get("model"), debug_model)
     except ValueError as exc:
         raise ChatCompletionError(str(exc), status_code=400, error_data={"error": {
             "message": str(exc), "param": "model", "code": "invalid_model",
         }}) from exc
+    try:
+        validate_reasoning_modes(model, payload)
+    except ValueError as exc:
+        raise ChatCompletionError(str(exc), status_code=400, error_data={"error": {
+            "message": str(exc), "code": "INVALID_REASONING",
+        }}) from exc
+    return model
 
 
 def _derive_policies(ctx: ChatCompletionContext) -> None:
@@ -969,7 +977,7 @@ async def process_text_completion(
     include_usage = bool(stream_options.get("include_usage", False))
 
     # 2. Normalize model
-    model = normalize_requested_model(requested_model, settings.debug_model)
+    model = normalize_requested_model(payload, settings.debug_model)
 
     # 3. Convert to messages format
     messages = [{"role": "user", "content": prompt or ""}]

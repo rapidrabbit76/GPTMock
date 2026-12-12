@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from gptmock.services.reasoning import (
@@ -21,6 +22,7 @@ MODEL_GROUPS: list[tuple[str, list[str]]] = [
     ("gpt-6.1-terra", ["max", "xhigh", "high", "medium", "low", "none"]),
     ("gpt-6.2-astra", ["max", "xhigh", "high", "medium", "low"]),
     ("gpt-6.2-sol", ["max", "xhigh", "high", "medium", "low"]),
+    ("gpt-6.3-astra", ["max", "xhigh", "high", "medium", "low"]),
 ]
 
 SYNTHETIC_MODEL_GROUPS: list[tuple[str, list[str]]] = [
@@ -35,6 +37,7 @@ SYNTHETIC_MODEL_GROUPS: list[tuple[str, list[str]]] = [
     ("gpt-6.1-terra-fast", ["max", "xhigh", "high", "medium", "low", "none"]),
     ("gpt-6.2-astra-fast", ["max", "xhigh", "high", "medium", "low"]),
     ("gpt-6.2-sol-fast", ["max", "xhigh", "high", "medium", "low"]),
+    ("gpt-6.3-astra-fast", ["max", "xhigh", "high", "medium", "low"]),
 ]
 
 IMAGE_MODEL_IDS: tuple[str, ...] = (
@@ -63,6 +66,7 @@ FAST_MODEL_ALIASES: dict[str, str] = {
     "gpt-6.1-terra-fast": "gpt-6.1-terra",
     "gpt-6.2-astra-fast": "gpt-6.2-astra",
     "gpt-6.2-sol-fast": "gpt-6.2-sol",
+    "gpt-6.3-astra-fast": "gpt-6.3-astra",
 }
 
 FAST_SERVICE_TIER: str = "priority"
@@ -70,6 +74,8 @@ FAST_SERVICE_TIER: str = "priority"
 
 def normalize_model_name(name: str | None, debug_model: str | None = None) -> str:
     raw = name if isinstance(name, str) else ""
+    if mode := re.fullmatch(r"gpt-?6\.3-astra(?:-fast)?(?:-latest)?[-_:](ultra|persistent|pro)", raw.strip(), re.I):
+        raise ValueError(f"Unsupported reasoning mode: {mode[1].lower()}")
     raw = raw.strip().lower().split(":", 1)[0].replace("_", "-").replace("gpt6-", "gpt-6-")
     if raw in {"gpt-6-astra-max", "gpt-6-astra-fast-max"}:
         raise ValueError("Removed model alias: use gpt-6-astra with reasoning.effort='max' (or reasoning_effort='max')")
@@ -143,6 +149,9 @@ def normalize_model_name(name: str | None, debug_model: str | None = None) -> st
         "gpt6.2-sol": "gpt-6.2-sol",
         "gpt-6.2-sol": "gpt-6.2-sol",
         "gpt-6.2-sol-latest": "gpt-6.2-sol",
+        "gpt6.3-astra": "gpt-6.3-astra",
+        "gpt-6.3-astra": "gpt-6.3-astra",
+        "gpt-6.3-astra-latest": "gpt-6.3-astra",
         "gpt5.6-fast": "gpt-5.6-fast",
         "gpt-5.6-fast": "gpt-5.6-fast",
         "gpt-5.6-fast-latest": "gpt-5.6-fast",
@@ -176,6 +185,9 @@ def normalize_model_name(name: str | None, debug_model: str | None = None) -> st
         "gpt6.2-sol-fast": "gpt-6.2-sol-fast",
         "gpt-6.2-sol-fast": "gpt-6.2-sol-fast",
         "gpt-6.2-sol-fast-latest": "gpt-6.2-sol-fast",
+        "gpt6.3-astra-fast": "gpt-6.3-astra-fast",
+        "gpt-6.3-astra-fast": "gpt-6.3-astra-fast",
+        "gpt-6.3-astra-fast-latest": "gpt-6.3-astra-fast",
     }
     return mapping.get(base, base)
 
@@ -266,6 +278,13 @@ def _reasoning_metadata(model_id: str, default_effort: str) -> dict[str, Any]:
     return metadata
 
 
+def context_metadata(model: str) -> dict[str, int]:
+    """Return Codex context limits for a concrete upstream model."""
+    if model == "gpt-6.3-astra":
+        return {"context_window": 272_000, "max_context_window": 872_000}
+    return {}
+
+
 def get_openai_models(
     expose_reasoning: bool = False,
     default_effort: str = "medium",
@@ -278,6 +297,7 @@ def get_openai_models(
             "object": "model",
             "owned_by": "owner",
             "reasoning": _reasoning_metadata(mid, default_effort),
+            **context_metadata(strip_effort_suffix(mid)),
         }
         for mid in model_ids
     ]

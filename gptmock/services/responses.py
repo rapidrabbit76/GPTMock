@@ -610,7 +610,7 @@ async def process_responses_api(
     requested_model = payload.get("model")
     requested_stream = bool(payload.get("stream", False))
 
-    model = normalize_requested_model(requested_model, settings.debug_model)
+    model = normalize_requested_model(payload, settings.debug_model)
     base_instructions = get_instructions_for_model(
         model,
         settings.base_instructions,

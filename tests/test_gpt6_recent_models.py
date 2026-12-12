@@ -24,6 +24,7 @@ EFFORTS: Final = {
     "gpt-6.1-terra": ("none", "low", "medium", "high", "xhigh", "max"),
     "gpt-6.2-astra": ("low", "medium", "high", "xhigh", "max"),
     "gpt-6.2-sol": ("low", "medium", "high", "xhigh", "max"),
+    "gpt-6.3-astra": ("low", "medium", "high", "xhigh", "max"),
 }
 MODELS: Final = tuple(EFFORTS)
 ROUTES: Final = ("/v1/chat/completions", "/v1/completions", "/v1/responses", "/api/chat", "/api/generate")
@@ -138,10 +139,23 @@ def test_recent_gpt6_routes_preserve_model_and_effort(monkeypatch: pytest.Monkey
     assert len(captured) == len(ROUTES) * 2
 
 
-@pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol"])
+def test_gpt63_discovery_distinguishes_default_and_maximum_codex_windows() -> None:
+    with TestClient(create_app(Settings(expose_reasoning_models=True))) as client:
+        models = {item["id"]: item for item in client.get("/v1/models").json()["data"]}
+        assert "context_window" not in models["gpt-6.2-astra"]
+        for name in ("gpt-6.3-astra", "gpt-6.3-astra-max"):
+            assert models[name]["context_window"] == 272_000
+            assert models[name]["max_context_window"] == 872_000
+        for name in ("gpt-6.3-astra", "gpt-6.3-astra-fast", "gpt-6.3-astra-xhigh"):
+            info = client.post("/api/show", json={"model": name}).json()["model_info"]
+            assert info["gptmock.context_window"] == 272_000
+            assert info["gptmock.max_context_window"] == 872_000
+
+
+@pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"])
 @pytest.mark.parametrize("effort", ["none", "minimal"])
 @pytest.mark.parametrize("use_alias", [False, True])
-def test_gpt62_rejects_unsupported_efforts_before_authentication(
+def test_recent_gpt6_rejects_unsupported_efforts_before_authentication(
     monkeypatch: pytest.MonkeyPatch, model: str, effort: str, use_alias: bool,
 ) -> None:
     async def unexpected_auth() -> tuple[str, str]:
@@ -162,3 +176,24 @@ def test_gpt62_rejects_unsupported_efforts_before_authentication(
             response = client.post(route, json=payload)
             assert response.status_code == 400
             assert "Unsupported reasoning effort" in response.text
+
+
+@pytest.mark.parametrize("mode", ["ultra", "persistent"])
+def test_gpt63_rejects_modes_instead_of_using_default_effort(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    async def unexpected_auth() -> tuple[str, str]:
+        raise AssertionError("Unsupported modes must fail before authentication")
+
+    for module in ("gptmock.services.chat", "gptmock.services.responses"):
+        monkeypatch.setattr(importlib.import_module(module), "get_effective_chatgpt_auth", unexpected_auth)
+    model = "gpt-6.3-astra-fast"
+    with TestClient(create_app(Settings(api_key=None, debug_model=None))) as client:
+        for route in ROUTES:
+            payload = {"model": model, "messages": [{"role": "user", "content": "hi"}], "input": "hi", "prompt": "hi"}
+            for options in (
+                {"model": f"{model}-{mode}"}, {"model": f"gpt6.3-astra_{mode}"}, {"model": f"{model}:{mode}"},
+                {"reasoning_effort": mode}, {"reasoning": {"effort": mode}}, {"reasoning": {"mode": mode}},
+                {"reasoning": {"experimental": {mode: {"deadline": "24h"}}}},
+            ):
+                response = client.post(route, json={**payload, **options})
+                assert response.status_code == 400
+                assert mode in response.text

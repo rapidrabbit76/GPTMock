@@ -47,6 +47,7 @@ def allowed_efforts_for_model(model: str | None) -> set[str]:
     if normalized in {
         "gpt-6-astra", "gpt-6-astra-fast", "gpt-6.1-sol", "gpt-6.1-sol-fast",
         "gpt-6.2-astra", "gpt-6.2-astra-fast", "gpt-6.2-sol", "gpt-6.2-sol-fast",
+        "gpt-6.3-astra", "gpt-6.3-astra-fast",
     }:
         return {"low", "medium", "high", "xhigh", "max"}
     if normalized in {
@@ -66,6 +67,23 @@ def allowed_efforts_for_model(model: str | None) -> set[str]:
     if normalized.startswith("gpt-5"):
         return {"minimal", "low", "medium", "high"}
     return DEFAULT_REASONING_EFFORTS
+
+
+def validate_reasoning_modes(model: str, payload: dict[str, Any]) -> None:
+    """Reject Codex execution modes before adapters discard non-effort fields."""
+    if model not in {"gpt-6.3-astra", "gpt-6.3-astra-fast"}:
+        return
+    reasoning = payload.get("reasoning")
+    if not isinstance(reasoning, dict):
+        reasoning = {}
+    experimental = reasoning.get("experimental")
+    for value in (payload.get("reasoning_effort"), reasoning.get("effort"), reasoning.get("mode")):
+        if isinstance(value, str) and value.strip().lower() in {"ultra", "persistent", "pro"}:
+            raise ValueError(f"Unsupported reasoning mode: {value}")
+    if isinstance(experimental, dict):
+        for mode in ("persistent", "ultra"):
+            if mode in experimental:
+                raise ValueError(f"Unsupported reasoning mode: {mode}")
 
 
 def build_reasoning_param(
