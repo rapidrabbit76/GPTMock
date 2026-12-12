@@ -465,9 +465,9 @@ Sol and Luna use the existing Responses-backed adapters for OpenAI Chat/Completi
 
 **GPT-6.3 Astra**
 
-`gpt-6.3-astra` appears in `/v1/models` and `/api/tags`. The request-only alias `gpt-6.3-astra-fast` sends `service_tier: "priority"` with the same upstream model ID.
+Added on 2026-12-12, `gpt-6.3-astra` appears in `/v1/models` and `/api/tags`. The request-only alias `gpt-6.3-astra-fast` sends `service_tier: "priority"` with the same upstream model ID. Tests use a simulated upstream. Account availability and system-role acceptance have not been verified live.
 
-Set `reasoning.effort` in Responses, `reasoning_effort` in Chat Completions, or `think` in Ollama to `low`, `medium` (default), `high`, `xhigh`, or `max`. GPTMock rejects `none`, `minimal`, `ultra`, and `persistent` with HTTP 400. The Codex picker includes separate execution modes that GPTMock does not implement, including [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning).
+Set `reasoning.effort` in Responses, `reasoning_effort` in Chat Completions, or `think` in Ollama to `low`, `medium` (default), `high`, `xhigh`, or `max`. GPTMock rejects `none`, `minimal`, `ultra`, `persistent`, and `pro` with HTTP 400. The Codex picker includes separate execution modes that GPTMock does not implement, including [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning).
 
 `/v1/models` reports the [Codex catalog](https://github.com/router-for-me/CLIProxyAPI/blob/60c4f9a7395c20c140d244740a766158137efbae/internal/registry/models/codex_client_models.json) values `context_window: 272000` and `max_context_window: 872000`. Ollama `/api/show` reports them under `model_info` as `gptmock.context_window` and `gptmock.max_context_window`. These values describe the default and maximum windows in tokens. GPTMock does not truncate input or enable a larger window. The [public API model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra) lists a different window for that endpoint.
 

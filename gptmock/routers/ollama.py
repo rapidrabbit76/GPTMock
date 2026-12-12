@@ -31,9 +31,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _build_openai_payload(ollama_payload: dict[str, Any], model: str) -> dict[str, Any]:
-    if "reasoning" in ollama_payload:
-        normalize_requested_model(ollama_payload)
+def _build_openai_payload(
+    ollama_payload: dict[str, Any], model: str, debug_model: str | None = None,
+) -> dict[str, Any]:
     raw_messages = ollama_payload.get("messages")
     messages = convert_ollama_messages(
         raw_messages,
@@ -66,6 +66,14 @@ def _build_openai_payload(ollama_payload: dict[str, Any], model: str) -> dict[st
             openai_payload["reasoning_effort"] = think
     elif think is False:
         openai_payload["reasoning"] = {"summary": "none"}
+
+    if "reasoning" in ollama_payload:
+        effective_model = normalize_requested_model(ollama_payload, debug_model)
+        nested = ollama_payload["reasoning"]
+        if effective_model in {"gpt-6.3-astra", "gpt-6.3-astra-fast"} and isinstance(nested, dict):
+            if isinstance(think, str) and nested.get("effort", think) != think:
+                raise ChatCompletionError("Conflicting reasoning effort values", status_code=400)
+            openai_payload["reasoning"] = {**nested, **openai_payload.get("reasoning", {})}
 
     service_tier = ollama_payload.get("service_tier")
     if service_tier is not None:
@@ -424,7 +432,7 @@ async def ollama_chat(
     # 3. Call service layer
     try:
         policy_headers = _ollama_policy_headers(ollama_payload, settings)
-        openai_payload = _build_openai_payload(ollama_payload, model)
+        openai_payload = _build_openai_payload(ollama_payload, model, settings.debug_model)
         response, is_streaming = await process_chat_completion(
             payload=openai_payload,
             settings=settings,
@@ -485,7 +493,7 @@ async def ollama_generate(
 
         policy_headers = _ollama_policy_headers(ollama_payload, settings)
         chat_payload = _generate_chat_payload(ollama_payload)
-        openai_payload = _build_openai_payload(chat_payload, model)
+        openai_payload = _build_openai_payload(chat_payload, model, settings.debug_model)
         response, is_streaming = await process_chat_completion(
             payload=openai_payload,
             settings=settings,
