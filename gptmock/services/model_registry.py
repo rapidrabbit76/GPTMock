@@ -74,8 +74,9 @@ FAST_SERVICE_TIER: str = "priority"
 
 def normalize_model_name(name: str | None, debug_model: str | None = None) -> str:
     raw = name if isinstance(name, str) else ""
-    if mode := re.fullmatch(r"gpt-?6\.3-astra(?:-fast)?(?:-latest)?[-_:](ultra|persistent|pro)", raw.strip(), re.I):
-        raise ValueError(f"Unsupported reasoning mode: {mode[1].lower()}")
+    if re.match(r"gpt-?6\.3-astra[-_:]", raw.strip(), re.I):
+        if mode := re.search(r"[-_:](ultra|persistent|pro)(?:[-_:]|$)", raw.strip(), re.I):
+            raise ValueError(f"Unsupported reasoning mode: {mode[1].lower()}")
     raw = raw.strip().lower().split(":", 1)[0].replace("_", "-").replace("gpt6-", "gpt-6-")
     if raw in {"gpt-6-astra-max", "gpt-6-astra-fast-max"}:
         raise ValueError("Removed model alias: use gpt-6-astra with reasoning.effort='max' (or reasoning_effort='max')")

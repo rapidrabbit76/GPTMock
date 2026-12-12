@@ -73,15 +73,15 @@ def validate_reasoning_modes(model: str, payload: dict[str, Any]) -> None:
     """Reject Codex execution modes before adapters discard non-effort fields."""
     if model not in {"gpt-6.3-astra", "gpt-6.3-astra-fast"}:
         return
-    reasoning = payload.get("reasoning")
-    if not isinstance(reasoning, dict):
-        reasoning = {}
+    raw = payload.get("reasoning")
+    reasoning = raw if isinstance(raw, dict) else {}
     experimental = reasoning.get("experimental")
-    for value in (payload.get("reasoning_effort"), reasoning.get("effort"), reasoning.get("mode")):
-        if isinstance(value, str) and value.strip().lower() in {"ultra", "persistent", "pro"}:
-            raise ValueError(f"Unsupported reasoning mode: {value}")
+    modes = ("persistent", "ultra", "pro")
+    for value in (payload.get("reasoning_effort"), raw, reasoning.get("effort"), reasoning.get("mode"), experimental):
+        if isinstance(value, str) and value.strip().lower() in modes:
+            raise ValueError(f"Unsupported reasoning mode: {value.strip().lower()}")
     if isinstance(experimental, dict):
-        for mode in ("persistent", "ultra"):
+        for mode in modes:
             if mode in experimental:
                 raise ValueError(f"Unsupported reasoning mode: {mode}")
 

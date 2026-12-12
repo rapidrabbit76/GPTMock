@@ -136,7 +136,16 @@ def test_recent_gpt6_routes_preserve_model_and_effort(monkeypatch: pytest.Monkey
                 assert captured[-1]["model"] == model
                 assert captured[-1]["reasoning"]["effort"] == effort
                 assert (captured[-1].get("service_tier") == "priority") is bool(suffix)
-    assert len(captured) == len(ROUTES) * 2
+        assert len(captured) == len(ROUTES) * 2
+        if model == "gpt-6.3-astra":
+            for route in ("/api/chat", "/api/generate"):
+                request = {
+                    "model": model, "stream": False, "messages": [{"role": "user", "content": "hi"}],
+                    "prompt": "hi", "reasoning": {"effort": "high"},
+                }
+                assert client.post(route, json=request).status_code == 200
+                assert captured[-1]["reasoning"]["effort"] == "high"
+                assert client.post(route, json={**request, "think": "low"}).status_code == 400
 
 
 def test_gpt63_discovery_distinguishes_default_and_maximum_codex_windows() -> None:
@@ -178,7 +187,7 @@ def test_recent_gpt6_rejects_unsupported_efforts_before_authentication(
             assert "Unsupported reasoning effort" in response.text
 
 
-@pytest.mark.parametrize("mode", ["ultra", "persistent"])
+@pytest.mark.parametrize("mode", ["ultra", "persistent", "pro"])
 def test_gpt63_rejects_modes_instead_of_using_default_effort(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
     async def unexpected_auth() -> tuple[str, str]:
         raise AssertionError("Unsupported modes must fail before authentication")
@@ -191,9 +200,20 @@ def test_gpt63_rejects_modes_instead_of_using_default_effort(monkeypatch: pytest
             payload = {"model": model, "messages": [{"role": "user", "content": "hi"}], "input": "hi", "prompt": "hi"}
             for options in (
                 {"model": f"{model}-{mode}"}, {"model": f"gpt6.3-astra_{mode}"}, {"model": f"{model}:{mode}"},
+                {"model": f"{model}-{mode}-high"}, {"model": f"{model}-high:{mode}"},
                 {"reasoning_effort": mode}, {"reasoning": {"effort": mode}}, {"reasoning": {"mode": mode}},
                 {"reasoning": {"experimental": {mode: {"deadline": "24h"}}}},
+                {"reasoning": mode}, {"reasoning": {"experimental": mode}},
             ):
                 response = client.post(route, json={**payload, **options})
                 assert response.status_code == 400
                 assert mode in response.text
+
+
+def test_ollama_validates_modes_for_the_effective_debug_model() -> None:
+    with TestClient(create_app(Settings(api_key=None, debug_model="gpt-6.3-astra"))) as client:
+        response = client.post("/api/generate", json={
+            "model": "other", "prompt": "hi", "reasoning": {"experimental": {"persistent": {"deadline": "24h"}}},
+        })
+        assert response.status_code == 400
+        assert "persistent" in response.text
